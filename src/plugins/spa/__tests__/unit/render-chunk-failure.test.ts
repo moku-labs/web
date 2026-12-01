@@ -5,9 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Api as HeadApi } from "../../../head/types";
 import type { RouteDefinition, RouterApi } from "../../../router/types";
 import { createIsland, scanAndMount, unmountAll } from "../../islands";
-import { createSpaKernel } from "../../kernel";
+import { initSpa } from "../../kernel";
 import { createState } from "../../state";
-import type { SpaKernelDeps, SpaState } from "../../types";
+import type { SpaRequire, SpaState } from "../../types";
 
 // The lazy `./render` chunk fails to load while `chunk.fail` is set, the way WebKit rejects the
 // `import()` on a dropped network ("TypeError: Importing a module script failed.").
@@ -66,7 +66,9 @@ describe("boot render chunk load failure", () => {
   it("logs spa:boot-render and still mounts the served shell's islands", async () => {
     const { unhandled, stop } = watchUnhandled();
     document.body.innerHTML = `<main><section id="page"><div data-island="mark"></div></section></main>`;
-    const { state, error } = loggedState();
+    const state = createState({ global: {}, config: {} });
+    const error = vi.fn();
+    const log = { error, warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as unknown as Log.LogApi;
     state.registeredIslands.set(
       "mark",
       createIsland("mark", {
@@ -80,27 +82,35 @@ describe("boot render chunk load failure", () => {
       _meta: {},
       _handlers: { render: () => h("p", {}, "board") }
     } as RouteDefinition;
-    const deps: SpaKernelDeps = {
-      router: {
-        mode: () => "spa",
-        match: () => ({ params: { id: "x" }, route })
-      } as unknown as RouterApi,
-      head: { render: () => "<title></title>" } as unknown as HeadApi
-    };
-    const kernel = createSpaKernel(state, {}, vi.fn(), deps);
-    kernel.init();
+    const router = {
+      mode: () => "spa",
+      match: () => ({ params: { id: "x" }, route })
+    } as unknown as RouterApi;
+    const head = { render: () => "<title></title>" } as unknown as HeadApi;
+    // initSpa, not createSpaKernel: the log reaches the kernel only through the init binding.
+    initSpa({
+      state,
+      config: {},
+      require: (plugin => (plugin.name === "router" ? router : head)) as SpaRequire,
+      has: () => false,
+      emit: vi.fn(),
+      log
+    });
 
-    kernel.boot();
-    await flush();
+    state.kernel?.boot();
 
+    // The boot render is fire-and-forget: wait for the fallback mount, not a fixed tick count.
+    await vi.waitFor(() =>
+      expect(document.querySelector("[data-island=mark]")?.textContent).toBe("mounted")
+    );
     expect(error).toHaveBeenCalledWith(
       "spa:boot-render",
       { url: expect.any(String) },
       expect.any(Error)
     );
-    expect(document.querySelector("[data-island=mark]")?.textContent).toBe("mounted");
+    await flush();
     expect(unhandled).toEqual([]);
-    kernel.dispose();
+    state.kernel?.dispose();
     stop();
   });
 });

@@ -205,7 +205,7 @@ Preact's `render` lives in a lazy chunk. When it fails to load (a dropped networ
 | `spa:render-chunk` | An island with a `render` mounts and the chunk fails | `{ island }` |
 | `spa:boot-render` | The boot render of a client-only route fails; the served shell's islands still mount | `{ url }` |
 
-A failed load is not cached. The next mount or render imports the chunk again.
+A failed load is not cached. The next mount or render imports the chunk again. A re-render (`ctx.set`) that retries and fails again is caught without a second log entry: the mount already reported the island.
 
 ### Lifecycle and teardown
 
