@@ -574,8 +574,15 @@ export function attachNavigationApi(
     const fromPerson = navEvent.userInitiated || Boolean(navEvent.sourceElement);
     const isScriptReplace =
       navEvent.navigationType === "replace" && !fromPerson && !navEvent.destination.sameDocument;
+    // A reload (`location.reload()`, the browser's reload) always asks for a new document: taken
+    // for a same-page link, it only scrolled to the top and never loaded the page again.
+    const isReload = navEvent.navigationType === "reload";
     const shouldSkipIntercept =
-      !navEvent.canIntercept || navEvent.hashChange || navEvent.downloadRequest || isScriptReplace;
+      !navEvent.canIntercept ||
+      navEvent.hashChange ||
+      navEvent.downloadRequest ||
+      isScriptReplace ||
+      isReload;
     if (shouldSkipIntercept) return;
     if (!isInternalLink(url)) return;
     if (pathWithSearch(url) === pathWithSearch(location)) {
