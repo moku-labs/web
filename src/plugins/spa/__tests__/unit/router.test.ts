@@ -1012,6 +1012,25 @@ describe("Navigation API intercept handlers", () => {
     expect(onStart).not.toHaveBeenCalled();
   });
 
+  // Bug: `location.reload()` is a navigate event of type "reload" to the open URL. The router took
+  // it for a same-page link and only scrolled to the top, so no reload ever loaded the page again
+  // (the reload after a failed render chunk, an app's own retry).
+  it("leaves location.reload() to the browser: a reload loads a new document", () => {
+    Object.defineProperty(globalThis, "location", {
+      value: { origin: "http://localhost:3000", pathname: "/mypage/", search: "" },
+      configurable: true
+    });
+    const listener = attachAndCapture({ onStart: vi.fn(), onEnd: vi.fn(), onError: vi.fn() });
+    const event = fakeNavEvent({
+      navigationType: "reload",
+      userInitiated: false,
+      destination: { url: "http://localhost:3000/mypage/", sameDocument: false }
+    });
+
+    listener(event);
+    expect(event.intercept).not.toHaveBeenCalled();
+  });
+
   // Each row breaks one condition of the script-replace guard; each must still be swapped.
   it.each([
     {
