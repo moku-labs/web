@@ -572,10 +572,12 @@ export function createSpaKernel(
    */
   const bootRender = async (pathname: string): Promise<void> => {
     const routeSlice = islandRouteContext(pathname);
+
+    // Client-render the route. A failed chunk load starts the one reload; a throwing render is
+    // only logged, because a reload cannot fix it.
     try {
       const resolvedRender = await resolveDataRender(pathname);
       if (resolvedRender !== false) {
-        // Only a failed chunk load reloads: a reload cannot fix a throwing route render.
         const chunk = await import("./render").catch((error: unknown): undefined => {
           renderChunkFailed(state, "spa:render-chunk", { url: pathname }, error);
         });
@@ -584,6 +586,8 @@ export function createSpaKernel(
     } catch (error) {
       logError(state, "spa:boot-render", { url: pathname }, error);
     }
+
+    // Mount the islands of whatever is on the page: the client render, or the served shell.
     scanAndMount(state, emit, resolved.swapSelector, routeSlice);
     state.prefetch?.observe();
   };
