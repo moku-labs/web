@@ -238,7 +238,7 @@ Head-sync re-applies the composed `<head>` from the fetched document (on the DAT
 | `kernel.ts` | The pure `createSpaKernel` factory + `initSpa` onInit helper (navigation strategy, DATA path, swap orchestration). |
 | `router.ts` | Navigation interception (Navigation API + History fallback), link classification, scroll save/restore, `performNavigation`/`runSwap`/`swapRegion`. |
 | `islands.ts` | `createIsland`, instance mount/unmount, hook dispatch, `script#__DATA__` extraction. |
-| `chunk-failure.ts` | A failed render chunk load: `log.error` and the one reload per tab. |
+| `chunk-failure.ts` | A failed render chunk load: `log.error` and the one reload per tab. `logError`, shared with the boot render. |
 | `head.ts` | Client head-sync over `head`'s composition (`syncHead`). |
 | `progress.ts` | In-house top progress bar (`createProgressBar`). |
 | `prefetch.ts` | The preloader (`createPrefetcher`, `loadWithPrefetch`): press, hover and viewport triggers, the 30 s / 20-entry HTML cache, DATA-path warms through the `data` reader. |

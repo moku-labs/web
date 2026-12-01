@@ -76,7 +76,7 @@ let commitVNodeFunction: typeof import("./render").commitVNode | undefined;
 
 /**
  * Load the lazy `./render` chunk (once) and cache its `commitVNode` for synchronous
- * use by later renders. Awaited by a island's `mountPromise` so the test harness's
+ * use by later renders. Awaited by an island's `mountPromise` so the test harness's
  * `settle()` can deterministically flush a VNode render. A failed load stays failed:
  * the browser keeps it in its module map, so only a reload loads it again
  * (`chunk-failure.ts`).

@@ -4,7 +4,8 @@
  * WebKit and Chromium keep a failed module in the document's module map: a second `import()` of
  * the same URL rejects at once and never reaches the network. The chunk URL is hashed by the app's
  * bundler, so no retry URL can be built at runtime. A page reload is the only way to load it again;
- * it runs once per session, so a chunk that is really gone never loops the page.
+ * it runs once per session, so a chunk that is really gone never loops the page. Also holds
+ * `logError`, the `log.error` helper the boot render uses for its other failures.
  */
 
 import type { SpaState } from "./types";
@@ -38,7 +39,8 @@ export function logError(
  *
  * @returns `true` when a reload was started or scheduled, `false` when this session already had one.
  * @example
- * const reload = reloadOnce(); // true the first time in a tab, then false
+ * // The render chunk failed to load:
+ * reloadOnce(); // true the first time in a tab; false after that, or without sessionStorage
  */
 export function reloadOnce(): boolean {
   try {
@@ -57,8 +59,8 @@ export function reloadOnce(): boolean {
 }
 
 /**
- * Handle a failed render chunk load: start the one reload of the session and log the failure,
- * with `reload` saying whether this failure started it.
+ * Handle a failed render chunk load: start the one reload of the session and log the failure.
+ * The entry's `reload` field is `true` when this failure started the reload.
  *
  * @param state - The plugin state (for the bound `log`).
  * @param event - The log event name: `spa:render-chunk` or `spa:boot-render`.
