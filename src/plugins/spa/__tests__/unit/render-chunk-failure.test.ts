@@ -1,21 +1,33 @@
 // @vitest-environment happy-dom
 import type { Log } from "@moku-labs/common";
 import { h } from "preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Api as HeadApi } from "../../../head/types";
 import type { RouteDefinition, RouterApi } from "../../../router/types";
+import { RENDER_CHUNK_RELOAD_KEY } from "../../chunk-failure";
 import { createIsland, scanAndMount, unmountAll } from "../../islands";
 import { initSpa } from "../../kernel";
 import { createState } from "../../state";
 import type { SpaRequire, SpaState } from "../../types";
 
-// The lazy `./render` chunk fails to load while `chunk.fail` is set, the way WebKit rejects the
-// `import()` on a dropped network ("TypeError: Importing a module script failed.").
-const chunk = vi.hoisted(() => ({ fail: true }));
-vi.mock("../../render", async importOriginal => {
-  if (chunk.fail) throw new TypeError("Importing a module script failed.");
-  return importOriginal();
+// The lazy `./render` chunk always fails to load, the way WebKit rejects the `import()` on a
+// dropped network ("TypeError: Importing a module script failed.") and keeps rejecting it.
+vi.mock("../../render", () => {
+  throw new TypeError("Importing a module script failed.");
 });
+
+/**
+ * A log whose `error` is a spy.
+ *
+ * @returns The log and its `error` spy.
+ * @example
+ * const { log, error } = spyLog();
+ */
+function spyLog(): { log: Log.LogApi; error: ReturnType<typeof vi.fn> } {
+  const error = vi.fn();
+  const log = { error, warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as unknown as Log.LogApi;
+  return { log, error };
+}
 
 /**
  * A spa state whose log records every error.
@@ -26,24 +38,24 @@ vi.mock("../../render", async importOriginal => {
  */
 function loggedState(): { state: SpaState; error: ReturnType<typeof vi.fn> } {
   const state = createState({ global: {}, config: {} });
-  const error = vi.fn();
-  state.log = { error, warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as unknown as Log.LogApi;
+  const { log, error } = spyLog();
+  state.log = log;
   return { state, error };
 }
 
 /**
- * Let the mount, the import and its catch settle.
+ * Mount one render island named `card` and wait for its mount to settle.
  *
+ * @param state - The spa state.
  * @example
- * await flush();
+ * await mountCard(state);
  */
-async function flush(): Promise<void> {
-  for (let index = 0; index < 10; index += 1) await new Promise(resolve => setTimeout(resolve, 0));
+async function mountCard(state: SpaState): Promise<void> {
+  unmountAll(state, vi.fn());
+  document.body.innerHTML = `<div data-island="card"></div>`;
+  scanAndMount(state, vi.fn(), "main");
+  await [...state.instances.values()][0]?.mountPromise;
 }
-
-afterEach(() => {
-  document.body.innerHTML = "";
-});
 
 /**
  * Collect every unhandled rejection until the returned stop function runs.
@@ -61,14 +73,25 @@ function watchUnhandled(): { unhandled: unknown[]; stop: () => void } {
   return { unhandled, stop: () => process.off("unhandledRejection", onUnhandled) };
 }
 
-// Runs first: the render module is cached by the mock once a load succeeds.
+let reload: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+  sessionStorage.clear();
+  reload = vi.spyOn(location, "reload").mockImplementation(() => {});
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 describe("boot render chunk load failure", () => {
-  it("logs spa:boot-render and still mounts the served shell's islands", async () => {
+  it("logs spa:render-chunk, reloads once, still mounts the served shell's islands", async () => {
     const { unhandled, stop } = watchUnhandled();
     document.body.innerHTML = `<main><section id="page"><div data-island="mark"></div></section></main>`;
     const state = createState({ global: {}, config: {} });
-    const error = vi.fn();
-    const log = { error, warn: vi.fn(), info: vi.fn(), debug: vi.fn() } as unknown as Log.LogApi;
+    const { log, error } = spyLog();
     state.registeredIslands.set(
       "mark",
       createIsland("mark", {
@@ -104,11 +127,12 @@ describe("boot render chunk load failure", () => {
       expect(document.querySelector("[data-island=mark]")?.textContent).toBe("mounted")
     );
     expect(error).toHaveBeenCalledWith(
-      "spa:boot-render",
-      { url: expect.any(String) },
+      "spa:render-chunk",
+      { url: expect.any(String), reload: true },
       expect.any(Error)
     );
-    await flush();
+    expect(reload).toHaveBeenCalledTimes(1);
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(unhandled).toEqual([]);
     state.kernel?.dispose();
     stop();
@@ -116,31 +140,59 @@ describe("boot render chunk load failure", () => {
 });
 
 describe("island render chunk load failure", () => {
-  it("reports the failure through log.error, never as an unhandled rejection, and retries on the next mount", async () => {
+  it("logs spa:render-chunk and reloads once per session, never as an unhandled rejection", async () => {
     const { unhandled, stop } = watchUnhandled();
-    const emit = vi.fn();
     const { state, error } = loggedState();
     state.registeredIslands.set("card", createIsland("card", { render: () => h("b", {}, "ok") }));
 
-    // 1. The chunk fails: the mount settles, log.error names the island, nothing is unhandled.
-    document.body.innerHTML = `<div data-island="card"></div>`;
-    scanAndMount(state, emit, "main");
-    const first = [...state.instances.values()][0];
-    await expect(first?.mountPromise).resolves.toBeUndefined();
-    await flush();
-    expect(error).toHaveBeenCalledWith("spa:render-chunk", { island: "card" }, expect.any(Error));
-    expect(unhandled).toEqual([]);
-    expect(document.body.textContent).toBe("");
+    // 1. The first failure of the session reloads the page.
+    await mountCard(state);
+    expect(error).toHaveBeenLastCalledWith(
+      "spa:render-chunk",
+      { island: "card", reload: true },
+      expect.any(Error)
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
 
-    // 2. The network is back: the next mount loads the chunk again and renders.
-    chunk.fail = false;
-    unmountAll(state, emit);
-    document.body.innerHTML = `<div data-island="card"></div>`;
-    scanAndMount(state, emit, "main");
-    await [...state.instances.values()][0]?.mountPromise;
-    await flush();
-    expect(document.body.textContent).toBe("ok");
+    // 2. The chunk still fails after that reload: logged, no second reload, so no loop.
+    await mountCard(state);
+    expect(error).toHaveBeenLastCalledWith(
+      "spa:render-chunk",
+      { island: "card", reload: false },
+      expect.any(Error)
+    );
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(RENDER_CHUNK_RELOAD_KEY)).toBe("1");
+
+    await new Promise(resolve => setTimeout(resolve, 0));
     expect(unhandled).toEqual([]);
     stop();
+  });
+
+  it("waits for the network before the reload when offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    const { state } = loggedState();
+    state.registeredIslands.set("card", createIsland("card", { render: () => h("b", {}, "ok") }));
+
+    await mountCard(state);
+    expect(reload).not.toHaveBeenCalled();
+
+    dispatchEvent(new Event("online"));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it("never reloads without sessionStorage, so a gone chunk cannot loop the page", async () => {
+    // A private window or blocked site data: reading sessionStorage throws.
+    vi.stubGlobal("sessionStorage", undefined);
+    const { state, error } = loggedState();
+    state.registeredIslands.set("card", createIsland("card", { render: () => h("b", {}, "ok") }));
+
+    await mountCard(state);
+    expect(reload).not.toHaveBeenCalled();
+    expect(error).toHaveBeenLastCalledWith(
+      "spa:render-chunk",
+      { island: "card", reload: false },
+      expect.any(Error)
+    );
   });
 });

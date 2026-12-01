@@ -198,14 +198,16 @@ const article = createIsland("article", {
 
 ### Render chunk load failure
 
-Preact's `render` lives in a lazy chunk. When it fails to load (a dropped network, WebKit's "Importing a module script failed."), the failure goes to `ctx.log.error`, never out as an unhandled rejection:
+Preact's `render` lives in a lazy chunk. When it fails to load (a dropped network, WebKit's "Importing a module script failed."), the failure goes to `ctx.log.error`, never out as an unhandled rejection, and the page reloads once:
 
 | Log event | When | Data |
 |---|---|---|
-| `spa:render-chunk` | An island with a `render` mounts and the chunk fails | `{ island }` |
-| `spa:boot-render` | The boot render of a client-only route fails; the served shell's islands still mount | `{ url }` |
+| `spa:render-chunk` | An island with a `render` mounts, or the boot render of a client-only route starts, and the chunk fails | `{ island }` or `{ url }`, and `reload` |
+| `spa:boot-render` | The boot render of a client-only route throws for another reason; no reload | `{ url }` |
 
-A failed load is not cached. The next mount or render imports the chunk again. A re-render (`ctx.set`) that retries and fails again is caught without a second log entry: the mount already reported the island.
+A retry without a reload cannot work. WebKit and Chromium keep a failed module in the page's module map: a second `import()` of the same URL rejects at once and sends no request. The chunk URL is hashed by the app's bundler, so no other URL can be built at runtime.
+
+So the first failure of a tab reloads the page: at once when online, on the next `online` event when offline. `sessionStorage` key `moku:render-chunk-reload` marks it, and a later failure in the same tab only logs (`reload: false`), so a chunk that is really gone never loops the page. Without `sessionStorage` there is no reload. The served shell's islands still mount after a failed boot render.
 
 ### Lifecycle and teardown
 
@@ -236,6 +238,7 @@ Head-sync re-applies the composed `<head>` from the fetched document (on the DAT
 | `kernel.ts` | The pure `createSpaKernel` factory + `initSpa` onInit helper (navigation strategy, DATA path, swap orchestration). |
 | `router.ts` | Navigation interception (Navigation API + History fallback), link classification, scroll save/restore, `performNavigation`/`runSwap`/`swapRegion`. |
 | `islands.ts` | `createIsland`, instance mount/unmount, hook dispatch, `script#__DATA__` extraction. |
+| `chunk-failure.ts` | A failed render chunk load: `log.error` and the one reload per tab. |
 | `head.ts` | Client head-sync over `head`'s composition (`syncHead`). |
 | `progress.ts` | In-house top progress bar (`createProgressBar`). |
 | `prefetch.ts` | The preloader (`createPrefetcher`, `loadWithPrefetch`): press, hover and viewport triggers, the 30 s / 20-entry HTML cache, DATA-path warms through the `data` reader. |

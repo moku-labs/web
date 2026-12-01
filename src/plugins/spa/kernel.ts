@@ -21,9 +21,9 @@ import type {
   ScrollMode,
   TransitionMode
 } from "../router/types";
+import { logError, renderChunkFailed } from "./chunk-failure";
 import { syncHead } from "./head";
 import {
-  logError,
   notifyNavEnd,
   notifyNavStart,
   type RouteSlice,
@@ -563,7 +563,8 @@ export function createSpaKernel(
    * resolved (defensive — a matched client-only route always resolves), fall back to mounting the
    * served body so boot still wires up whatever islands the shell does carry. The same fallback
    * runs when the render chunk fails to load (a dropped network): the failure goes to `log.error`
-   * as `spa:boot-render`, never out as an unhandled rejection.
+   * as `spa:render-chunk` and starts the one reload of the session. A throwing route render is
+   * logged as `spa:boot-render`, with no reload. Neither escapes as an unhandled rejection.
    *
    * @param pathname - The current document path (pathname + search).
    * @example
@@ -574,8 +575,11 @@ export function createSpaKernel(
     try {
       const resolvedRender = await resolveDataRender(pathname);
       if (resolvedRender !== false) {
-        const { renderVNode } = await import("./render");
-        renderVNode(resolvedRender.vnode, resolvedRender.region);
+        // Only a failed chunk load reloads: a reload cannot fix a throwing route render.
+        const chunk = await import("./render").catch((error: unknown): undefined => {
+          renderChunkFailed(state, "spa:render-chunk", { url: pathname }, error);
+        });
+        chunk?.renderVNode(resolvedRender.vnode, resolvedRender.region);
       }
     } catch (error) {
       logError(state, "spa:boot-render", { url: pathname }, error);

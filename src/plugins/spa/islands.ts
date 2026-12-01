@@ -6,6 +6,8 @@
  * @see README.md
  */
 
+import { renderChunkFailed } from "./chunk-failure";
+
 import {
   type AnyVNode,
   ISLAND_HOOK_NAMES,
@@ -73,31 +75,11 @@ let renderChunk: Promise<typeof import("./render")> | undefined;
 let commitVNodeFunction: typeof import("./render").commitVNode | undefined;
 
 /**
- * Report a failure through the plugin's `log.error` (bound at init; a no-op before it), so it
- * reaches the app's log sinks instead of escaping as an unhandled rejection.
- *
- * @param state - The plugin state (for the bound `log`).
- * @param event - The log event name, e.g. `spa:render-chunk`.
- * @param data - Context for the entry.
- * @param error - The caught value.
- * @example
- * logError(state, "spa:render-chunk", { island: "card" }, error);
- */
-export function logError(
-  state: SpaState,
-  event: string,
-  data: Record<string, unknown>,
-  error: unknown
-): void {
-  state.log?.error(event, data, error instanceof Error ? error : new Error(String(error)));
-}
-
-/**
  * Load the lazy `./render` chunk (once) and cache its `commitVNode` for synchronous
  * use by later renders. Awaited by a island's `mountPromise` so the test harness's
- * `settle()` can deterministically flush a VNode render. A failed load is not cached:
- * the next call imports again, so one dropped network does not leave every later
- * render of the session empty.
+ * `settle()` can deterministically flush a VNode render. A failed load stays failed:
+ * the browser keeps it in its module map, so only a reload loads it again
+ * (`chunk-failure.ts`).
  *
  * @returns A promise that resolves once `commitVNode` is available.
  * @throws {Error} The import's error when the chunk fails to load.
@@ -105,10 +87,7 @@ export function logError(
  * await loadRenderChunk();
  */
 async function loadRenderChunk(): Promise<void> {
-  renderChunk ??= import("./render").catch((error: unknown) => {
-    renderChunk = undefined;
-    throw error;
-  });
+  renderChunk ??= import("./render");
   const module = await renderChunk;
   commitVNodeFunction = module.commitVNode;
 }
@@ -694,11 +673,11 @@ function mountElement(
 
   // mountPromise = render-chunk load (so settle() can flush a VNode) + an async onMount.
   const pending: Array<Promise<unknown>> = [];
-  // A failed chunk load is reported here, once per mount; the render stays empty until a retry.
+  // A failed chunk load is logged here, once per mount, and starts the one reload of the session.
   if (spec?.render) {
     pending.push(
       loadRenderChunk().catch((error: unknown) => {
-        logError(state, "spa:render-chunk", { island: definition.name }, error);
+        renderChunkFailed(state, "spa:render-chunk", { island: definition.name }, error);
       })
     );
   }
