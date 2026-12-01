@@ -6,6 +6,8 @@
  * @see README.md
  */
 
+import { renderChunkFailed } from "./chunk-failure";
+
 import {
   type AnyVNode,
   ISLAND_HOOK_NAMES,
@@ -74,10 +76,13 @@ let commitVNodeFunction: typeof import("./render").commitVNode | undefined;
 
 /**
  * Load the lazy `./render` chunk (once) and cache its `commitVNode` for synchronous
- * use by later renders. Awaited by a island's `mountPromise` so the test harness's
- * `settle()` can deterministically flush a VNode render.
+ * use by later renders. Awaited by an island's `mountPromise` so the test harness's
+ * `settle()` can deterministically flush a VNode render. A failed load stays failed:
+ * the browser keeps it in its module map, so only a reload loads it again
+ * (`chunk-failure.ts`).
  *
  * @returns A promise that resolves once `commitVNode` is available.
+ * @throws {Error} The import's error when the chunk fails to load.
  * @example
  * await loadRenderChunk();
  */
@@ -668,7 +673,14 @@ function mountElement(
 
   // mountPromise = render-chunk load (so settle() can flush a VNode) + an async onMount.
   const pending: Array<Promise<unknown>> = [];
-  if (spec?.render) pending.push(loadRenderChunk());
+  // A failed chunk load is logged here, once per mount, and starts the one reload of the session.
+  if (spec?.render) {
+    pending.push(
+      loadRenderChunk().catch((error: unknown) => {
+        renderChunkFailed(state, "spa:render-chunk", { island: definition.name }, error);
+      })
+    );
+  }
   if (onMountResult && typeof (onMountResult as { then?: unknown }).then === "function") {
     pending.push(onMountResult as Promise<void>);
   }

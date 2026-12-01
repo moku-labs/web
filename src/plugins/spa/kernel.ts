@@ -21,6 +21,7 @@ import type {
   ScrollMode,
   TransitionMode
 } from "../router/types";
+import { logError, renderChunkFailed } from "./chunk-failure";
 import { syncHead } from "./head";
 import {
   notifyNavEnd,
@@ -560,7 +561,10 @@ export function createSpaKernel(
    * the swap region from the URL, then mount its islands — the deep-link / refresh paint. Unlike a
    * navigation there is nothing to unmount and no `spa:navigated` to emit. If the route cannot be
    * resolved (defensive — a matched client-only route always resolves), fall back to mounting the
-   * served body so boot still wires up whatever islands the shell does carry.
+   * served body so boot still wires up whatever islands the shell does carry. The same fallback
+   * runs when the render chunk fails to load (a dropped network): the failure goes to `log.error`
+   * as `spa:render-chunk` and starts the one reload of the session. A throwing route render is
+   * logged as `spa:boot-render`, with no reload. Neither escapes as an unhandled rejection.
    *
    * @param pathname - The current document path (pathname + search).
    * @example
@@ -568,15 +572,22 @@ export function createSpaKernel(
    */
   const bootRender = async (pathname: string): Promise<void> => {
     const routeSlice = islandRouteContext(pathname);
-    const resolvedRender = await resolveDataRender(pathname);
-    if (resolvedRender === false) {
-      scanAndMount(state, emit, resolved.swapSelector, routeSlice);
-      state.prefetch?.observe();
-      return;
+
+    // Client-render the route. A failed chunk load starts the one reload; a throwing render is
+    // only logged, because a reload cannot fix it.
+    try {
+      const resolvedRender = await resolveDataRender(pathname);
+      if (resolvedRender !== false) {
+        const chunk = await import("./render").catch((error: unknown): undefined => {
+          renderChunkFailed(state, "spa:render-chunk", { url: pathname }, error);
+        });
+        chunk?.renderVNode(resolvedRender.vnode, resolvedRender.region);
+      }
+    } catch (error) {
+      logError(state, "spa:boot-render", { url: pathname }, error);
     }
-    const { vnode, region } = resolvedRender;
-    const { renderVNode } = await import("./render");
-    renderVNode(vnode, region);
+
+    // Mount the islands of whatever is on the page: the client render, or the served shell.
     scanAndMount(state, emit, resolved.swapSelector, routeSlice);
     state.prefetch?.observe();
   };
@@ -880,6 +891,7 @@ export function initSpa(ctx: SpaContext): void {
   ctx.state.kernel = kernel;
   // The island context's `ctx.require` reads through state (the same seam as `state.navigate`).
   ctx.state.require = ctx.require;
+  ctx.state.log = ctx.log;
   kernel.init();
 }
 

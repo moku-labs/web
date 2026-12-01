@@ -651,6 +651,11 @@ export interface SpaState {
    * `ctx.require` reads through this, the same seam as `navigate`, so `islands.ts` never imports core.
    */
   require: SpaRequire | null;
+  /**
+   * The plugin context's `log`, bound at init (null until then). A failed load of the lazy render
+   * chunk is reported through it, so the error reaches the app's log sinks.
+   */
+  log: Log.LogApi | null;
   /** The single shared SPA kernel instance (null until onInit builds it). */
   kernel: SpaKernel | null;
   /**
