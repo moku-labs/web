@@ -196,6 +196,17 @@ const article = createIsland("article", {
 });
 ```
 
+### Render chunk load failure
+
+Preact's `render` lives in a lazy chunk. When it fails to load (a dropped network, WebKit's "Importing a module script failed."), the failure goes to `ctx.log.error`, never out as an unhandled rejection:
+
+| Log event | When | Data |
+|---|---|---|
+| `spa:render-chunk` | An island with a `render` mounts and the chunk fails | `{ island }` |
+| `spa:boot-render` | The boot render of a client-only route fails; the served shell's islands still mount | `{ url }` |
+
+A failed load is not cached. The next mount or render imports the chunk again.
+
 ### Lifecycle and teardown
 
 `onInit` builds the single shared kernel, validates config, registers `config.islands`, and seeds `currentUrl` from the document location (or `""` under SSR). `onStart` captures the kernel teardown + a `log` reference, then boots the browser runtime (router listeners + initial scan); a double-boot throws.
