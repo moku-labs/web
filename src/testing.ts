@@ -90,15 +90,13 @@ export interface IslandHandle<S extends object = object, A = unknown> {
   dispatch(selector: string, event: Event): void;
   /**
    * Synchronously drain any pending render now (mutate → flush → assert, no `await`).
-   * For VNode-returning islands call {@link IslandHandle.settle} first so the lazy
-   * Preact render chunk is loaded.
    *
    * @example
    * handle.flush();
    */
   flush(): void;
   /**
-   * Await `onMount`'s returned promise + the render-chunk load + a microtask, then
+   * Await `onMount`'s returned promise + a microtask, then
    * flush — the deterministic settle for async mounts and VNode renders.
    *
    * @returns A promise resolving once the island is fully mounted and rendered.
@@ -300,7 +298,7 @@ export function mountIsland<S extends object = object, A = unknown>(
       instance?.flush();
     },
     /**
-     * Await onMount + the render-chunk load + a microtask, then flush.
+     * Await onMount + a microtask, then flush.
      *
      * @returns A promise resolving once mounted and rendered.
      * @example

@@ -438,7 +438,7 @@ async function runOne(
 
   // Run the bundler pass; a failed build aborts the whole phase. `splitting`
   // must be ON: `Bun.build` defaults to splitting:false, which INLINES local
-  // dynamic imports — the spa lazy render chunk (Preact `render`) and the data
+  // dynamic imports — an app's lazy chunks and the data
   // plugin's node-only writer (with a silent node:fs shim) would ship in every
   // client bundle. With splitting on, dynamic imports become separate chunks
   // fetched only when actually reached. `target: "browser"` is explicit because
