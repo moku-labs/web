@@ -163,7 +163,7 @@ export interface ResolvedSpaConfig {
 
 /**
  * What a island's `render` may return:
- * - a Preact `VNode` — committed into the host through the lazy Preact gate (`commitVNode`);
+ * - a Preact `VNode` — committed into the host with Preact (`commitVNode`);
  * - a `Node` — replaces the host's children;
  * - a `string` — set as the host's `innerHTML`;
  * - `null` — render NOTHING but stay mountable: the host's Preact tree is unmounted via
@@ -652,8 +652,8 @@ export interface SpaState {
    */
   require: SpaRequire | null;
   /**
-   * The plugin context's `log`, bound at init (null until then). A failed load of the lazy render
-   * chunk is reported through it, so the error reaches the app's log sinks.
+   * The plugin context's `log`, bound at init (null until then). A throwing boot render
+   * is reported through it, so the error reaches the app's log sinks.
    */
   log: Log.LogApi | null;
   /** The single shared SPA kernel instance (null until onInit builds it). */

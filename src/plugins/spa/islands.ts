@@ -6,7 +6,7 @@
  * @see README.md
  */
 
-import { renderChunkFailed } from "./chunk-failure";
+import { commitVNode } from "./render";
 
 import {
   type AnyVNode,
@@ -64,40 +64,13 @@ const EMPTY_ROUTE: RouteSlice = { params: {}, meta: {}, locale: "", url: noUrl }
  */
 function noop(): void {}
 
-// ─── lazy Preact-render gate ──────────────────────────────────────────────────
-// The island render scheduler reaches Preact's `render` ONLY through this dynamic
-// import, so an app whose islands never return a VNode never pulls Preact's `render`
-// into its main bundle (the browser bundle-assertion gate).
-
-/** Cached promise for the lazy `./render` chunk (loaded at most once per module). */
-let renderChunk: Promise<typeof import("./render")> | undefined;
-/** The resolved VNode committer once the chunk loads (undefined until then). */
-let commitVNodeFunction: typeof import("./render").commitVNode | undefined;
-
-/**
- * Load the lazy `./render` chunk (once) and cache its `commitVNode` for synchronous
- * use by later renders. Awaited by an island's `mountPromise` so the test harness's
- * `settle()` can deterministically flush a VNode render. A failed load stays failed:
- * the browser keeps it in its module map, so only a reload loads it again
- * (`chunk-failure.ts`).
- *
- * @returns A promise that resolves once `commitVNode` is available.
- * @throws {Error} The import's error when the chunk fails to load.
- * @example
- * await loadRenderChunk();
- */
-async function loadRenderChunk(): Promise<void> {
-  renderChunk ??= import("./render");
-  const module = await renderChunk;
-  commitVNodeFunction = module.commitVNode;
-}
-
 /**
  * Commit a {@link RenderResult} into a host: `string` → `innerHTML`, `Node` →
- * `replaceChildren`, `null` → Preact unmount via the lazy gate (`render(null, host)` —
- * stays re-mountable, the correct "empty" for a persistent render-island), `void`/`undefined`
- * → no-op (the render mutated the DOM itself), and a Preact `VNode` → committed through the
- * lazy gate (loading it on demand if needed).
+ * `replaceChildren`, `null` → Preact unmount (`render(null, host)` — stays re-mountable,
+ * the correct "empty" for a persistent render-island), `void`/`undefined` → no-op (the
+ * render mutated the DOM itself), and a Preact `VNode` → committed at once. The render
+ * module is a static import: a lazy chunk for it failed to load in the LINE WebView on
+ * iOS, and the island then never rendered.
  *
  * @param host - The island host element to render into.
  * @param result - The value returned by the island's `render`.
@@ -115,18 +88,11 @@ function commitResult(host: Element, result: RenderResult): void {
     host.replaceChildren(result);
     return;
   }
-  // `null` (render nothing, stay mountable) or a Preact VNode → commit through the lazy gate.
+  // `null` (render nothing, stay mountable) or a Preact VNode → commit through Preact.
   // `null` routes through Preact's `render(null, host)` — NOT `innerHTML = ""` — so the host's
   // retained vdom is unmounted cleanly and a later non-empty render re-commits (the bug where
   // a persistent panel that went empty via `""` never re-opened).
-  const vnode = result as AnyVNode | null;
-  if (commitVNodeFunction) {
-    commitVNodeFunction(vnode, host);
-    return;
-  }
-  loadRenderChunk()
-    .then(() => commitVNodeFunction?.(vnode, host))
-    .catch(() => {});
+  commitVNode(result as AnyVNode | null, host);
 }
 
 /**
@@ -594,7 +560,7 @@ function disposeInstance(state: SpaState, instance: IslandInstance): void {
  * Mounts a single `data-island` element: classifies persistent vs page-specific,
  * builds the instance + its bound context, initializes per-instance `state`, registers
  * its `api`, attaches declarative `events`, fires `onCreate` then `onMount` (capturing
- * an async `onMount` + render-chunk load as `mountPromise`), schedules the initial
+ * an async `onMount` as `mountPromise`), schedules the initial
  * render, records it, and emits `spa:island-mount`. No-ops if the element is already
  * mounted, has no island name, or names an unregistered island.
  *
@@ -671,20 +637,10 @@ function mountElement(
   // Initial render is scheduled (microtask) so any synchronous `ctx.set` in onMount coalesces in.
   if (spec?.render) scheduleRender(instance);
 
-  // mountPromise = render-chunk load (so settle() can flush a VNode) + an async onMount.
-  const pending: Array<Promise<unknown>> = [];
-  // A failed chunk load is logged here, once per mount, and starts the one reload of the session.
-  if (spec?.render) {
-    pending.push(
-      loadRenderChunk().catch((error: unknown) => {
-        renderChunkFailed(state, "spa:render-chunk", { island: definition.name }, error);
-      })
-    );
-  }
-  if (onMountResult && typeof (onMountResult as { then?: unknown }).then === "function") {
-    pending.push(onMountResult as Promise<void>);
-  }
-  instance.mountPromise = pending.length > 0 ? Promise.all(pending).then(() => {}) : undefined;
+  // mountPromise = an async onMount (the test harness awaits it via settle()).
+  const isAsyncMount =
+    Boolean(onMountResult) && typeof (onMountResult as { then?: unknown }).then === "function";
+  instance.mountPromise = isAsyncMount ? (onMountResult as Promise<void>) : undefined;
 
   state.instances.set(element, instance);
   emit("spa:island-mount", { name: definition.name, el: element });

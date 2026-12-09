@@ -1,12 +1,10 @@
 /**
- * @file spa plugin — the client render layer (lazy-loaded split chunk).
+ * @file spa plugin — the client render layer.
  *
- * This is the ONLY spa module that imports Preact's DOM `render`. It is reached
- * exclusively through a lazy `await import("./render")` inside the kernel's
- * data-navigation path, so an app that does NOT compose the `data` plugin (pure
- * HTML-over-fetch navigation) never pulls Preact `render` into its main bundle —
- * the bundle-assertion gate. The bundler splits this file into its own chunk that
- * is fetched only when a route's client DATA render actually runs.
+ * This is the ONLY spa module that imports Preact's DOM `render`. The kernel and the
+ * islands import it statically, so it ships in the main bundle. It was a lazy chunk
+ * before: its `import()` failed in the LINE WebView on iOS ("Importing a module script
+ * failed.") and the island never rendered.
  *
  * The route owns the VNode: `spa` calls the matched route's own `.render(ctx)` to
  * produce the `VNode` (the SAME component the build used for SSG) and this module
@@ -36,7 +34,6 @@ import type { AnyVNode } from "./types";
  * @param region - The swap-region element to render into.
  * @example
  * ```ts
- * const { renderVNode } = await import("./render");
  * renderVNode(route._handlers.render(ctx), document.querySelector("main > section"));
  * ```
  */
@@ -54,10 +51,6 @@ export function renderVNode(vnode: VNode, region: Element): void {
  * `render(vnode, host)` that diffs against Preact's retained vdom, preserving focus,
  * scroll, and uncontrolled input state across re-renders triggered by `ctx.set`.
  *
- * Reached ONLY through the lazy `await import("./render")` gate (the island render
- * scheduler in `islands.ts`), so an app whose islands never return a VNode never
- * pulls Preact's `render` into its main bundle.
- *
  * Pass `null` to render NOTHING while keeping the host mountable: Preact's
  * `render(null, host)` unmounts the retained vdom AND resets its pointer, so a later
  * non-empty `commitVNode` re-mounts cleanly. (A persistent render-island that instead set
@@ -67,7 +60,6 @@ export function renderVNode(vnode: VNode, region: Element): void {
  * @param host - The island's host element to render into.
  * @example
  * ```ts
- * const { commitVNode } = await import("./render");
  * commitVNode(h(BoardView, { snapshot }), host);
  * commitVNode(null, host); // close/empty: unmount but stay re-mountable
  * ```

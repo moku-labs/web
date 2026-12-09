@@ -77,14 +77,16 @@ describe("mountIsland — state, render & events", () => {
     expect(renders - baseline).toBe(1); // three sets coalesced into one render
   });
 
-  it("commits a VNode render through the lazy Preact gate after settle()", async () => {
+  // Bug caught: Preact's render behind a lazy `import()` again. The first VNode commit then waits
+  // for a chunk, and never happens when that chunk fails to load (LINE WebView on iOS).
+  it("commits the first VNode render in the same tick, with no chunk to wait for", () => {
     const list = createIsland<{ items: string[] }>("vlist", {
       state: () => ({ items: [] }),
       onMount: ctx => ctx.set({ items: ["a", "b", "c"] }),
       render: s => h("ul", {}, ...s.items.map(item => h("li", { "data-item": "" }, item)))
     });
     const handle = mountIsland<{ items: string[] }>(list);
-    await handle.settle();
+    handle.flush();
     expect(handle.el.querySelectorAll("[data-item]")).toHaveLength(3);
   });
 });
