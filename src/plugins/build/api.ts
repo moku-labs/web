@@ -172,7 +172,7 @@ export function validateConfig(config: Config): void {
 
   // Optional source map mode, when set, must be one of the three Bun modes this plugin supports.
   if (config.sourcemap !== undefined && !SOURCEMAP_MODES.has(config.sourcemap)) {
-    throw new Error(
+    throw new TypeError(
       `${ERROR_PREFIX}.sourcemap: must be "none", "external" or "linked".\n  Use "external" to write .js.map files with no link in the JS.`
     );
   }
