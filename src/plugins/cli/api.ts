@@ -287,7 +287,7 @@ export function createApi(ctx: CliPluginContext): Api {
      * Incremental dev rebuild from a set of changed paths — the fast counterpart to
      * `build()` for an external dev driver (e.g. the worker's `dev({ onChange })`). Skips
      * the destructive clean, scopes the rebuild to `changes`, and applies the same dev
-     * overrides `serve()` uses (minify off; OG/sitemap/feeds off unless re-enabled). Renders
+     * overrides `serve()` uses (minify and source maps off; OG/sitemap/feeds off unless re-enabled). Renders
      * no header and skips the not-found assertion — the driver owns the dev TUI and the cold
      * build already asserted. Live per-phase progress still streams via the build hooks (as
      * the cold `build()` does today).
@@ -320,7 +320,7 @@ export function createApi(ctx: CliPluginContext): Api {
     /**
      * Dev loop: build once, serve `dist/` in-process (live-reload injected), watch
      * `watchDirs`, debounced + incremental rebuild + reload. For a fast rebuild the dev
-     * build disables minification + expensive, NON-navigational outputs (feeds / sitemap /
+     * build disables minification, source maps + expensive, NON-navigational outputs (feeds / sitemap /
      * og-images); pass `og`/`sitemap`/`feeds` to re-enable any of them for the session.
      * Locale-redirects are always built per the app config (they emit the navigable bare-path
      * `/` → `/{defaultLocale}/` redirect). Resolves on SIGINT/SIGTERM.

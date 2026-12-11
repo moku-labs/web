@@ -681,7 +681,8 @@ export type DevFeatures = {
 
 /**
  * Build the per-run {@link BuildRunOverrides} for a dev build from the session feature
- * opt-ins: minification is always off in dev (no benefit, slower), and each expensive,
+ * opt-ins: minification and source maps are always off in dev (no benefit, slower, and the
+ * served folder never gets a map), and each expensive,
  * NON-navigational output stays off unless its flag re-enables it (`ogImage: false`
  * disables OG generation regardless of the persisted config). Locale-redirects are NOT
  * overridden — they produce navigable pages (the bare `/` → `/{defaultLocale}/` redirect),
@@ -695,6 +696,7 @@ export type DevFeatures = {
 export function devBuildOverrides(features: DevFeatures): BuildRunOverrides {
   return {
     minify: false,
+    sourcemap: "none",
     ...(features.feeds ? {} : { feeds: false }),
     ...(features.sitemap ? {} : { sitemap: false }),
     ...(features.og ? {} : { ogImage: false })
@@ -706,7 +708,7 @@ export function devBuildOverrides(features: DevFeatures): BuildRunOverrides {
  * live-reload client, a recursive watcher over `config.watchDirs`, and a debounced
  * rebuild that re-renders and pushes a browser reload. Resolves on SIGINT/SIGTERM,
  * which stops the server, closes the watchers, and cancels any pending rebuild. The dev
- * build disables minification + expensive outputs (per {@link devBuildOverrides}); every
+ * build disables minification, source maps + expensive outputs (per {@link devBuildOverrides}); every
  * rebuild also skips the clean so caches + unchanged assets survive (no mid-rebuild 404).
  * Because rebuilds skip the clean, a DELETED or renamed content slug's stale page lingers
  * (and is served) until you restart `serve` or run a production `build`.

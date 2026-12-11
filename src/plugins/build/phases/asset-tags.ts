@@ -36,7 +36,8 @@ export function readManifest(
 
 /**
  * Read the bundle phase's COMPLETE output list for one kind (entries + lazy split
- * chunks, web paths relative to the publish root) from `state.buildCache`. Unlike
+ * chunks + source maps when `config.sourcemap` is on, web paths relative to the publish
+ * root) from `state.buildCache`. Unlike
  * {@link readManifest} this includes chunks — it feeds the cache-headers phase's
  * per-file immutable rules, where every fingerprinted file counts, not just the
  * eagerly embedded entries.

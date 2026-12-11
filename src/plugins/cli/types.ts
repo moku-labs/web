@@ -553,7 +553,7 @@ export type Api = {
    * session driving the composed web client via `dev({ onChange })`). Reuses the build
    * plugin's incremental engine: skips the destructive clean, scopes the rebuild to
    * `changes` (re-reads only changed Markdown, reuses cached page renders whose data is
-   * unchanged), and applies the dev overrides (minify off; OG/sitemap/feeds off unless
+   * unchanged), and applies the dev overrides (minify and source maps off; OG/sitemap/feeds off unless
    * re-enabled per {@link UpdateOptions}). An unclassifiable path forces a full rebuild.
    * Unlike {@link build} it renders no command header and skips the not-found assertion
    * (it's a per-change dev rebuild, not a release build).
