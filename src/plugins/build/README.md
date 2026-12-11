@@ -47,6 +47,7 @@ The surface mounted on `app.build` (and reachable via `ctx.require(buildPlugin)`
 |---|---|---|---|
 | `outDir` | `string` | `"./dist"` | Output directory for the built site. Validated non-empty in `onInit`. |
 | `minify` | `boolean` | `true` | Minify bundled CSS/JS. |
+| `sourcemap` | `"none" \| "external" \| "linked"` | `"none"` | JS source maps from the production build; `external` writes `.js.map` files with no link in the JS. `linked` adds the `//# sourceMappingURL` comment. CSS never gets a map; the dev loop never writes one. |
 | `feeds` | `boolean` | `true` | Generate RSS/Atom/JSON feeds. |
 | `sitemap` | `boolean` | `true` | Generate `sitemap.xml` + `robots.txt`. |
 | `images` | `boolean` | `true` | Copy static images + per-article co-located images into the output. |
@@ -130,6 +131,7 @@ Written into `outDir` (default `dist/`) — the directory is removed and recreat
 | Path | Phase | Gate |
 |---|---|---|
 | `assets/main-<hash>.{css,js}` | bundle | always (hashed; `minify` controls minification) |
+| `assets/<file>.js.map` (entry and every chunk) | bundle | `sourcemap` is `"external"` or `"linked"` (same hashed names and JS bytes as without maps; no tag on a page) |
 | `<path>/index.html` (per route) | pages | always — EXCEPT a `spa`-mode client-only route (dynamic, no `.generate()`), which is skipped and rendered on the client |
 | `index.html` (root) | root-index | when a default `/` page was rendered |
 | `<url>` JSON data sidecars | pages | `mode !== "ssg"` AND `data` plugin composed |
@@ -148,7 +150,7 @@ Written into `outDir` (default `dist/`) — the directory is removed and recreat
 **The pipeline (in order).** Each phase emits `build:phase` (`"start"`, then `"done"` with `durationMs`). Intra-phase parallelism uses `Promise.all`; all cross-plugin data is a synchronous PULL via `ctx.require`.
 
 - **Phase 0 — clean.** Remove + recreate `outDir` (setup, not a boundary).
-- **Phase 1 — bundle.** `Bun.build` runs CSS and JS as **separate** passes (dodging the Bun mixed-entrypoint segfault), honoring `config.minify`, with content-hashed output naming (entry points included — a bundle's URL changes with its bytes, which is what makes the immutable cache rules safe); fingerprinted asset paths are cached in `state.buildCache` (plus the complete per-kind output lists under `css:outputs`/`js:outputs` for cache-headers). The bundler runner is injectable for tests.
+- **Phase 1 — bundle.** `Bun.build` runs CSS and JS as **separate** passes (dodging the Bun mixed-entrypoint segfault), honoring `config.minify`, with content-hashed output naming (entry points included — a bundle's URL changes with its bytes, which is what makes the immutable cache rules safe); fingerprinted asset paths are cached in `state.buildCache` (plus the complete per-kind output lists under `css:outputs`/`js:outputs` for cache-headers, `.js.map` outputs included when `config.sourcemap` is on; only the JS pass writes maps). The bundler runner is injectable for tests.
 - **Phase 2 — content + images** (parallel). `content` delegates to `content.loadAll()`; `images` copies static image directories. Gated by `config.images`.
 - **Phase 3 — pages.** Pull `router.manifest()`; expand instances via `route.generate?.(genCtx)` (in `mode: "spa"` a client-only route — dynamic, no `.generate()` — expands to **zero** instances: it has no static page and is rendered on the client from the URL), load data via `route.load?.(loadCtx)`, pull `head.render(route, data)`, render the body with `preact-render-to-string`, inject the build-id meta tag, and write `outDir/<path>/index.html` — concurrently, in bounded batches with a macrotask (`setImmediate`) yield between them so a watching dev server's progress spinner keeps animating (a single un-yielded `Promise.all` over hundreds of synchronous renders would starve the event loop) and peak page concurrency stays bounded. Write paths and canonical URLs come from the router's compiled `toFile`/`toUrl` (single source of truth), so a route's `.toFile()` override takes effect. Captures the default (`/`) page for the root index, and writes client-data sidecars when applicable.
 - **Phase 3.5 — content-images.** Runs after `pages` so the article tree exists before each article's co-located `images/` dir is copied into the shared `<outDir>/<slug>/images/` (reused by every locale).

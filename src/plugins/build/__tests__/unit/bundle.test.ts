@@ -252,6 +252,41 @@ describe("build/phases/bundle", () => {
       bundle(ctx, { runner, cssEntrypoints: ["styles.css"], jsEntrypoints: [] })
     ).rejects.toThrow(/\[web\] build\.bundle/);
   });
+
+  // Bug: a map option that reached the CSS pass (CSS maps would be served too), or never reached Bun.
+  it("passes config.sourcemap to the JS pass and none to the CSS pass", async () => {
+    const runner = vi.fn(async (_opts: Parameters<BundleRunner>[0]) => ({
+      success: true,
+      outputs: []
+    }));
+    const ctx = makeCtx({ config: { outDir: "./dist", sourcemap: "external" } });
+    await bundle(ctx, { runner, cssEntrypoints: ["styles.css"], jsEntrypoints: ["main.ts"] });
+    expect(runner.mock.calls[0]?.[0].sourcemap).toBe("none");
+    expect(runner.mock.calls[1]?.[0].sourcemap).toBe("external");
+  });
+
+  // Bug: maps written for every consumer who never asked for them.
+  it("defaults sourcemap to none", async () => {
+    const runner = vi.fn(async (_opts: Parameters<BundleRunner>[0]) => ({
+      success: true,
+      outputs: []
+    }));
+    const ctx = makeCtx({ config: { outDir: "./dist" } });
+    await bundle(ctx, { runner, cssEntrypoints: ["styles.css"], jsEntrypoints: ["main.ts"] });
+    expect(runner.mock.calls.map(call => call[0].sourcemap)).toEqual(["none", "none"]);
+  });
+
+  // Bug: a union value mapped wrongly on its way to the JS pass.
+  it('passes "linked" to the JS pass and none to the CSS pass', async () => {
+    const runner = vi.fn(async (_opts: Parameters<BundleRunner>[0]) => ({
+      success: true,
+      outputs: []
+    }));
+    const ctx = makeCtx({ config: { outDir: "./dist", sourcemap: "linked" } });
+    await bundle(ctx, { runner, cssEntrypoints: ["styles.css"], jsEntrypoints: ["main.ts"] });
+    expect(runner.mock.calls[0]?.[0].sourcemap).toBe("none");
+    expect(runner.mock.calls[1]?.[0].sourcemap).toBe("linked");
+  });
 });
 
 describe("build/phases/bundle envDefines", () => {

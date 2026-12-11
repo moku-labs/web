@@ -205,6 +205,24 @@ export type Config = {
   outDir: string;
   /** Minify bundled CSS/JS. */
   minify: boolean;
+  /**
+   * JS source maps of the production build. CSS never gets a map. With `"external"` the hashed file
+   * names and the JS bytes are the same as with `"none"`, so a release's maps pair with the files
+   * already shipped.
+   * - `"none"` — no maps.
+   * - `"external"` — one `<file>.js.map` next to each JS output (entry and chunks), with no
+   *   `//# sourceMappingURL` in the JS: a browser never asks for a map, and the consumer decides
+   *   where the maps go (e.g. upload them to an error tracker, keep them off the host).
+   * - `"linked"` — the same files, with the `//# sourceMappingURL` comment in the JS.
+   *
+   * Default `"none"`. The dev loop always builds with `"none"`.
+   *
+   * @example
+   * ```ts
+   * createApp({ pluginConfigs: { build: { outDir: "dist", minify: true, sourcemap: "external" } } });
+   * ```
+   */
+  sourcemap?: "none" | "external" | "linked";
   /** Generate RSS/Atom/JSON feeds. */
   feeds: boolean;
   /** Generate sitemap.xml + robots.txt. */
@@ -381,7 +399,7 @@ export interface BuildResult {
 /**
  * Per-run {@link Config} field overrides for a single {@link Api.run} call. Lets a dev
  * rebuild disable expensive, preview-irrelevant outputs (feeds / sitemap / og-images /
- * locale-redirects) and minification WITHOUT mutating the persisted plugin config. Each
+ * locale-redirects), minification and source maps WITHOUT mutating the persisted plugin config. Each
  * key maps to the same-named {@link Config} flag and is merged over the config snapshot
  * for that one run only.
  *
@@ -395,6 +413,7 @@ export type BuildRunOverrides = Readonly<
     Pick<
       Config,
       | "minify"
+      | "sourcemap"
       | "feeds"
       | "sitemap"
       | "ogImage"

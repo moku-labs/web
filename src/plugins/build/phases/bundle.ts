@@ -7,7 +7,12 @@
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { BuildCacheEntry, PhaseContext } from "../types";
+import type { BuildCacheEntry, Config, PhaseContext } from "../types";
+
+/** The source map modes of `build.sourcemap`, without the unset case. */
+type SourcemapMode = NonNullable<Config["sourcemap"]>;
+/** The source map mode when `build.sourcemap` is unset. */
+const DEFAULT_SOURCEMAP: SourcemapMode = "none";
 
 /** Conventional CSS entry candidates (project-relative). */
 const CSS_ENTRY_CANDIDATES = ["src/client/styles.css", "src/styles/main.css"] as const;
@@ -158,6 +163,8 @@ export type BundleRunner = (options: {
   define: Record<string, string>;
   /** Whether to return the metafile (the JS pass reads its import graph for preloads). */
   metafile: boolean;
+  /** Source maps: `"none"`, `"external"` (`.map` files, no link in the JS) or `"linked"` (with the link). */
+  sourcemap: SourcemapMode;
 }) => Promise<BuildRunnerResult>;
 
 /**
@@ -193,10 +200,11 @@ export type BundleOptions = {
  * @param options.external - Import/url() globs left unresolved in the output.
  * @param options.define - Global names replaced with constant expressions.
  * @param options.metafile - Whether to return the build metafile.
+ * @param options.sourcemap - Source maps: `"none"`, `"external"` or `"linked"`.
  * @returns The structural build result.
  * @example
  * ```ts
- * await defaultRunner({ entrypoints: ["a.css"], outdir: "dist", minify: true, splitting: true, target: "browser", naming: FINGERPRINT_NAMING, external: [], define: {}, metafile: false });
+ * await defaultRunner({ entrypoints: ["a.css"], outdir: "dist", minify: true, splitting: true, target: "browser", naming: FINGERPRINT_NAMING, external: [], define: {}, metafile: false, sourcemap: "none" });
  * ```
  */
 async function defaultRunner(options: {
@@ -209,6 +217,7 @@ async function defaultRunner(options: {
   external: string[];
   define: Record<string, string>;
   metafile: boolean;
+  sourcemap: SourcemapMode;
 }): Promise<BuildRunnerResult> {
   const bun = (globalThis as { Bun?: { build: BundleRunner } }).Bun;
   if (!bun) {
@@ -418,9 +427,10 @@ export function staticEntryChunks(
  * @param outdir - The bundler output directory (`<outDir>/assets`).
  * @param minify - Whether to minify.
  * @param define - Global names replaced with constant expressions.
+ * @param sourcemap - The source map setting; only the JS pass uses it, the CSS pass always gets none.
  * @example
  * ```ts
- * await runOne(ctx, runner, "css", ["a.css"], "dist", true, {});
+ * await runOne(ctx, runner, "css", ["a.css"], "dist", "dist/assets", true, {}, "none");
  * ```
  */
 async function runOne(
@@ -431,7 +441,8 @@ async function runOne(
   outDir: string,
   outdir: string,
   minify: boolean,
-  define: Record<string, string>
+  define: Record<string, string>,
+  sourcemap: SourcemapMode
 ): Promise<void> {
   // Nothing to bundle for this kind — skip the pass entirely.
   if (entrypoints.length === 0) return;
@@ -447,7 +458,8 @@ async function runOne(
   // The CSS pass leaves font url()s external — Bun would otherwise inline every
   // font file as a base64 data URI in the stylesheet (CSS_EXTERNAL_FONT_GLOBS).
   // `define` replaces the `build.env` variables with constants; with minify, a dead branch and
-  // the dynamic import it guards are dropped from the output.
+  // the dynamic import it guards are dropped from the output. `sourcemap` is for JS only: an error
+  // tracker needs JS maps, and a CSS map would be served as well.
   const result = await runner({
     entrypoints,
     outdir,
@@ -457,7 +469,8 @@ async function runOne(
     naming: FINGERPRINT_NAMING,
     external: kind === "css" ? [...CSS_EXTERNAL_FONT_GLOBS] : [],
     define,
-    metafile: kind === "js"
+    metafile: kind === "js",
+    sourcemap: kind === "js" ? sourcemap : "none"
   });
   if (!result.success) {
     throw new Error(`[web] build.bundle ${kind} build failed`);
@@ -475,9 +488,9 @@ async function runOne(
   }
 
   // Publish the kind's asset map for downstream phases and record the count. The
-  // COMPLETE output list (entries AND chunks, all content-hash named) is published
+  // COMPLETE output list (entries, chunks AND source maps, all content-hash named) is published
   // separately under `<kind>:outputs` — the cache-headers phase emits a per-file
-  // immutable rule for every fingerprinted file, chunks included.
+  // immutable rule for every fingerprinted file, chunks and maps included.
   ctx.state.buildCache.set(kind, hashed);
   ctx.state.buildCache.set(
     `${kind}:outputs`,
@@ -517,6 +530,7 @@ export async function bundle(
   // The runner, the output settings and the bundle-time constants, shared by both passes.
   const runner = options.runner ?? defaultRunner;
   const { minify, outDir } = ctx.config;
+  const sourcemap = ctx.config.sourcemap ?? DEFAULT_SOURCEMAP;
   const define = envDefines(ctx.config.env ?? []);
   const assetsDir = path.join(outDir, "assets");
 
@@ -524,7 +538,7 @@ export async function bundle(
   const cssEntrypoints = options.cssEntrypoints ?? resolveEntrypoints(CSS_ENTRY_CANDIDATES);
   const jsEntrypoints = options.jsEntrypoints ?? resolveJsEntrypoints(ctx);
   await Promise.all([
-    runOne(ctx, runner, "css", cssEntrypoints, outDir, assetsDir, minify, define),
-    runOne(ctx, runner, "js", jsEntrypoints, outDir, assetsDir, minify, define)
+    runOne(ctx, runner, "css", cssEntrypoints, outDir, assetsDir, minify, define, sourcemap),
+    runOne(ctx, runner, "js", jsEntrypoints, outDir, assetsDir, minify, define, sourcemap)
   ]);
 }

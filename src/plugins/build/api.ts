@@ -9,11 +9,14 @@ import type { Api, Config, OgImageConfig, PhaseContext, PhaseName } from "./type
 const ERROR_PREFIX = "[web] build";
 /** Recognized font file extensions for OG-image validation. */
 const FONT_EXTENSIONS = [".ttf", ".otf", ".woff"] as const;
+/** The accepted `sourcemap` modes. */
+const SOURCEMAP_MODES: ReadonlySet<string> = new Set(["none", "external", "linked"]);
 
 /** Typed default `build` config (R6: no inline `as`). `ogImage: false` disables OG generation. */
 export const defaultConfig: Config = {
   outDir: "./dist",
   minify: true,
+  sourcemap: "none",
   feeds: true,
   sitemap: true,
   images: true,
@@ -129,7 +132,8 @@ function isEnvNameList(value: unknown): boolean {
 
 /**
  * Validates `build` config synchronously in `onInit` (return value discarded).
- * Throws an actionable `[web] build.<field>` error when `outDir` is empty, or
+ * Throws an actionable `[web] build.<field>` error when `outDir` is empty, when
+ * `sourcemap` is not `"none"`, `"external"` or `"linked"`, or
  * when `ogImage` is enabled but `fontDir` is missing / has no `.ttf`/`.otf`/`.woff`.
  *
  * @param config - The resolved `build` config to validate.
@@ -163,6 +167,13 @@ export function validateConfig(config: Config): void {
   if (config.env !== undefined && !isEnvNameList(config.env)) {
     throw new Error(
       `${ERROR_PREFIX}.env: must list environment variable names.\n  Use names like "IS_DEVELOPMENT".`
+    );
+  }
+
+  // Optional source map mode, when set, must be one of the three Bun modes this plugin supports.
+  if (config.sourcemap !== undefined && !SOURCEMAP_MODES.has(config.sourcemap)) {
+    throw new TypeError(
+      `${ERROR_PREFIX}.sourcemap: must be "none", "external" or "linked".\n  Use "external" to write .js.map files with no link in the JS.`
     );
   }
 

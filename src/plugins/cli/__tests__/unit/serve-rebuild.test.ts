@@ -600,6 +600,7 @@ describe("cli/devBuildOverrides (dev build profile)", () => {
   it("disables minify + every expensive NON-navigational output by default", () => {
     expect(devBuildOverrides({ og: false, sitemap: false, feeds: false })).toEqual({
       minify: false,
+      sourcemap: "none",
       feeds: false,
       sitemap: false,
       ogImage: false
@@ -614,7 +615,10 @@ describe("cli/devBuildOverrides (dev build profile)", () => {
   });
 
   it("an opt-in omits that output's disable override (so it stays enabled per config)", () => {
-    expect(devBuildOverrides({ og: true, sitemap: true, feeds: true })).toEqual({ minify: false });
+    expect(devBuildOverrides({ og: true, sitemap: true, feeds: true })).toEqual({
+      minify: false,
+      sourcemap: "none"
+    });
   });
 });
 
@@ -648,6 +652,7 @@ describe("cli serve() dev build profile wiring", () => {
     expect(build.run.mock.calls[0]?.[0]).toEqual({
       overrides: {
         minify: false,
+        sourcemap: "none",
         feeds: false,
         sitemap: false,
         ogImage: false
