@@ -116,4 +116,22 @@ describe("build/api", () => {
       validateConfig({ ...base, env: "IS_DEVELOPMENT" as unknown as string[] })
     ).toThrowError(/\[web\] build\.env/);
   });
+
+  // Bug caught: a typo like "inline" reaches Bun.build, which then writes inline maps into the JS.
+  it("validateConfig accepts the three sourcemap modes and rejects anything else", () => {
+    const base = {
+      outDir: "./dist",
+      minify: true,
+      feeds: false,
+      sitemap: false,
+      images: false,
+      ogImage: false
+    } as const;
+    for (const sourcemap of ["none", "external", "linked"] as const) {
+      expect(() => validateConfig({ ...base, sourcemap })).not.toThrow();
+    }
+    expect(() =>
+      validateConfig({ ...base, sourcemap: "inline" as unknown as "none" })
+    ).toThrowError(/\[web\] build\.sourcemap: must be "none", "external" or "linked"/);
+  });
 });

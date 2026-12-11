@@ -691,7 +691,10 @@ export type DevFeatures = {
  * @param features - The resolved per-session dev feature opt-ins.
  * @returns The config overrides merged into the dev build run.
  * @example
+ * ```ts
  * devBuildOverrides({ og: false, sitemap: false, feeds: false });
+ * // { minify: false, sourcemap: "none", feeds: false, sitemap: false, ogImage: false }
+ * ```
  */
 export function devBuildOverrides(features: DevFeatures): BuildRunOverrides {
   return {

@@ -206,8 +206,9 @@ export type Config = {
   /** Minify bundled CSS/JS. */
   minify: boolean;
   /**
-   * JS source maps of the production build. CSS never gets a map. Hashed file names and the JS
-   * bytes are the same for every value, so a release's maps pair with the files already shipped.
+   * JS source maps of the production build. CSS never gets a map. With `"external"` the hashed file
+   * names and the JS bytes are the same as with `"none"`, so a release's maps pair with the files
+   * already shipped.
    * - `"none"` — no maps.
    * - `"external"` — one `<file>.js.map` next to each JS output (entry and chunks), with no
    *   `//# sourceMappingURL` in the JS: a browser never asks for a map, and the consumer decides
@@ -218,7 +219,7 @@ export type Config = {
    *
    * @example
    * ```ts
-   * createApp({ config: { build: { outDir: "dist", minify: true, sourcemap: "external" } } });
+   * createApp({ pluginConfigs: { build: { outDir: "dist", minify: true, sourcemap: "external" } } });
    * ```
    */
   sourcemap?: "none" | "external" | "linked";

@@ -7,7 +7,12 @@
  */
 import { existsSync } from "node:fs";
 import path from "node:path";
-import type { BuildCacheEntry, PhaseContext } from "../types";
+import type { BuildCacheEntry, Config, PhaseContext } from "../types";
+
+/** The source map modes of `build.sourcemap`, without the unset case. */
+type SourcemapMode = NonNullable<Config["sourcemap"]>;
+/** The source map mode when `build.sourcemap` is unset. */
+const DEFAULT_SOURCEMAP: SourcemapMode = "none";
 
 /** Conventional CSS entry candidates (project-relative). */
 const CSS_ENTRY_CANDIDATES = ["src/client/styles.css", "src/styles/main.css"] as const;
@@ -159,7 +164,7 @@ export type BundleRunner = (options: {
   /** Whether to return the metafile (the JS pass reads its import graph for preloads). */
   metafile: boolean;
   /** Source maps: `"none"`, `"external"` (`.map` files, no link in the JS) or `"linked"` (with the link). */
-  sourcemap: "none" | "external" | "linked";
+  sourcemap: SourcemapMode;
 }) => Promise<BuildRunnerResult>;
 
 /**
@@ -212,7 +217,7 @@ async function defaultRunner(options: {
   external: string[];
   define: Record<string, string>;
   metafile: boolean;
-  sourcemap: "none" | "external" | "linked";
+  sourcemap: SourcemapMode;
 }): Promise<BuildRunnerResult> {
   const bun = (globalThis as { Bun?: { build: BundleRunner } }).Bun;
   if (!bun) {
@@ -437,7 +442,7 @@ async function runOne(
   outdir: string,
   minify: boolean,
   define: Record<string, string>,
-  sourcemap: "none" | "external" | "linked"
+  sourcemap: SourcemapMode
 ): Promise<void> {
   // Nothing to bundle for this kind — skip the pass entirely.
   if (entrypoints.length === 0) return;
@@ -525,7 +530,7 @@ export async function bundle(
   // The runner, the output settings and the bundle-time constants, shared by both passes.
   const runner = options.runner ?? defaultRunner;
   const { minify, outDir } = ctx.config;
-  const sourcemap = ctx.config.sourcemap ?? "none";
+  const sourcemap = ctx.config.sourcemap ?? DEFAULT_SOURCEMAP;
   const define = envDefines(ctx.config.env ?? []);
   const assetsDir = path.join(outDir, "assets");
 
